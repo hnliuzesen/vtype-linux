@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""隔离会话验证内部中英文切换提示。"""
+"""隔离会话验证反引号原样上屏，以及内部中英文切换提示。"""
 from dbus_test_client import Client, bus, controller, pump
 
 client = Client('wetype-mode-feedback')
@@ -13,6 +13,16 @@ def ui(preedit, cursor, aux_up, aux_down, *rest):
 bus.add_signal_receiver(ui, dbus_interface='org.fcitx.Fcitx.InputContext1',
                         signal_name='UpdateClientSideUI', path=client.path)
 client.focus()
+
+# 默认中文标点下，独立反引号和组词后的反引号都保留 ASCII。
+client.commits.clear()
+client.press('`')
+assert client.commits == ['`'], client.commits
+client.commits.clear()
+client.type('nihao')
+client.press('`')
+assert client.commits == ['你好`'], client.commits
+print('PASS 中文模式反引号原样上屏，组词仍上屏当前候选', flush=True)
 
 for label in ('英', '中'):
     messages.clear()

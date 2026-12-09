@@ -919,11 +919,11 @@ private:
         case FcitxKey_less: return "《";
         case FcitxKey_greater: return "》";
         case FcitxKey_backslash: return "、";
-        case FcitxKey_asciitilde: return "～";
+        case FcitxKey_asciitilde: return "~";
         case FcitxKey_asciicircum: return "……";
         case FcitxKey_underscore: return "——";
         case FcitxKey_dollar: return "￥";
-        case FcitxKey_grave: return "·";
+        case FcitxKey_grave: return "`";
         case FcitxKey_quotedbl: state->doubleQuote=!state->doubleQuote; return state->doubleQuote?"“":"”";
         case FcitxKey_apostrophe: state->singleQuote=!state->singleQuote; return state->singleQuote?"‘":"’";
         default: return {};
