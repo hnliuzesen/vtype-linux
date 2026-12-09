@@ -543,7 +543,7 @@ public:
         voice_.setOnExit([this] { onVoiceExit(); });
         voiceWatcher_=instance_->watchEvent(EventType::InputContextKeyEvent,EventWatcherPhase::PreInputMethod,
             [this](Event &event) { voiceKey(static_cast<KeyEvent &>(event)); });
-        // 在 Fcitx 全局中英开关之前处理单独轻按的 Shift，仅作用于微信输入法；Ctrl+Space 交给 Fcitx。
+        // 在 Fcitx 全局中英开关之前处理 Shift，仅右 Shift 轻按切换中英；Ctrl+Space 交给 Fcitx。
         modeWatcher_=instance_->watchEvent(EventType::InputContextKeyEvent,EventWatcherPhase::PreInputMethod,
             [this](Event &event) {
                 auto &key=static_cast<KeyEvent &>(event);
@@ -560,7 +560,7 @@ public:
                     } else if (state->shiftDown==symbol) {
                         const bool solo=state->shiftSolo;
                         state->shiftDown=FcitxKey_None;state->shiftSolo=false;
-                        if (solo) toggleMode(ic);
+                        if (solo && symbol==FcitxKey_Shift_R) toggleMode(ic);
                         key.filter();
                     }
                     return;
@@ -733,6 +733,7 @@ private:
         else clearAll(ic);
         auto *state=ic->propertyFor(&modeFactory_);state->english=!state->english;
         ic->updateUserInterface(UserInterfaceComponent::StatusArea);
+        instance_->showInputMethodInformation(ic);
     }
 
     // 每页候选数跟随 fcitx5 全局设置"候选词数量"(1-10), 取不到时回退 5。

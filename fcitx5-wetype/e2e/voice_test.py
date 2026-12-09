@@ -165,3 +165,14 @@ set_mode("normal")
 hold(c)
 assert c.commits == ["录满了", "你好世界。"], c.commits
 print("PASS 录满时长上限")
+
+# 13. 内部英文模式仍保留语音入口，不切换到键盘输入法。
+c.commits.clear()
+c.press(0xFFE2)
+c.press(0xFFE2, states=1, release=True)
+assert str(controller.CurrentInputMethod()) == "wetype-im"
+assert not c.press('n'), "英文模式应直通字母"
+hold(c)
+assert c.commits == ["你好世界。"], c.commits
+assert str(controller.CurrentInputMethod()) == "wetype-im"
+print("PASS 内部英文模式仍可语音输入")
