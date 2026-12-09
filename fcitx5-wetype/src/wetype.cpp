@@ -1778,7 +1778,9 @@ void WeTypeEngine::processKey(KeyEvent &event) {
         } else if (!event.isRelease() && (!printable(event.key()) || shortcut)) {
             // Navigation and shortcuts must not overtake consumed text.
             fallbackPending(ic);
-            if (!shortcut && sym == FcitxKey_Return) event.filterAndAccept();
+            if (!shortcut && (sym == FcitxKey_Return || sym == FcitxKey_KP_Enter)) {
+                event.filterAndAccept();
+            }
             return;
         } else {
             queued_.push_back({event.key(), event.rawKey(), event.isRelease(), event.time()});
@@ -2253,7 +2255,7 @@ void WeTypeEngine::processKey(KeyEvent &event) {
             }
         }
         // Enter commits the in-progress pinyin literally as Latin text.
-        else if (sym == FcitxKey_Return) {
+        else if (sym == FcitxKey_Return || sym == FcitxKey_KP_Enter) {
             if (!buf_.empty()) {
                 WLOG("enter commits raw pinyin len=%zu\n", buf_.size());
                 commitText(ic, buf_);
