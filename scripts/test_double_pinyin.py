@@ -94,6 +94,26 @@ def test_engine(args):
             print("PASS 自然码逐键、零声母、部分选词，且不沿用小鹤键位", flush=True)
 
 
+    os.environ["WETYPE_DOUBLE_PIN"] = "2"
+    with tempfile.TemporaryDirectory(prefix="vtype-microsoft-pin.") as directory:
+        work = Path(directory) / "dict"
+        (work / "userdict/v5").mkdir(parents=True)
+        (work / "userdict/user_hot_word").mkdir(parents=True)
+        with (Path(directory) / "engine.log").open("wb") as log:
+            engine = Engine(args.engine_dir, work, False, None, log, harness=args.harness)
+            try:
+                engine.command("OPT spans", "OK")
+                for code, expected in [("nihk", "你好"), ("vsgo", "中国"),
+                                       ("bzj;", "北京"), ("uijx", "世界")]:
+                    engine.command("C", "OK")
+                    for key in code:
+                        words = engine.candidates(key)
+                    assert words[0] == (len(code), expected), (code, words[:5])
+            finally:
+                engine.close()
+            print("PASS 微软双拼逐键输入及分号韵母", flush=True)
+
+
 def test_fcitx(args):
     import dbus
     from dbus.mainloop.glib import DBusGMainLoop
@@ -104,6 +124,7 @@ def test_fcitx(args):
         root = Path(directory)
         config = root / "config/fcitx5"
         config.mkdir(parents=True)
+        (config / "config").write_text("[Behavior]\nDefaultPageSize=5\n")
         (config / "profile").write_text(
             "[Groups/0]\nName=Default\nDefault Layout=us\nDefaultIM=wetype-im\n"
             "[Groups/0/Items/0]\nName=keyboard-us\nLayout=\n"
@@ -195,6 +216,20 @@ def test_fcitx(args):
                 assert client.commits[-1] == "你好", client.commits
                 assert "PinyinScheme=自然码双拼" in (config / "conf/wetype.conf").read_text()
                 print("PASS 自然码图形配置、两键分段、上屏及配置保存", flush=True)
+                scheme("微软双拼")
+                client.type("nihk")
+                client.synchronize_ui()
+                assert len(client.candidates) == 5, client.candidates
+                assert "ni hk" in preedits, preedits
+                client.press("space", delay=0.5)
+                assert client.commits[-1] == "你好", client.commits
+                client.type("bzj;")
+                client.press("space", delay=0.5)
+                assert client.commits[-1] == "北京", client.commits
+                client.press(";")
+                assert client.commits[-1] == "；", client.commits
+                assert "PinyinScheme=微软双拼" in (config / "conf/wetype.conf").read_text()
+                print("PASS 微软双拼配置、分号韵母与标点、每页五个候选及上屏", flush=True)
             except BaseException:
                 print("\n".join((root / "fcitx.log").read_text(errors="replace").splitlines()[-35:]))
                 raise

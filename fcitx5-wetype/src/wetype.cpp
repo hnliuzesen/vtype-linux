@@ -2034,13 +2034,16 @@ void WeTypeEngine::processKey(KeyEvent &event) {
             ic->propertyFor(&punctuationFactory_)->language = wetype::TextLanguage::Latin;
             ic->propertyFor(&punctuationFactory_)->lastDigit = true;
         }
+        // 微软双拼用分号输入 ing；只在韵母位置接收，独立分号仍输出标点。
+        const bool microsoftIng = *config_.pinyinScheme == PinyinScheme::Microsoft &&
+                                  sym == FcitxKey_semicolon && cursor_ % 2 == 1;
         // 字母保留大小写送给引擎（如 BevFusion 可匹配词库里的英文词）。
         // Ctrl/Alt/Super/Meta 组合键已在上面放行。
         if ((sym >= FcitxKey_a && sym <= FcitxKey_z) ||
-            (sym >= FcitxKey_A && sym <= FcitxKey_Z)) {
+            (sym >= FcitxKey_A && sym <= FcitxKey_Z) || microsoftIng) {
             if (buf_.empty()) recoveryTried_ = false;
             const bool replayBuffer = !eng_.alive() && !buf_.empty();
-            char c = (sym >= FcitxKey_a && sym <= FcitxKey_z)
+            char c = microsoftIng ? ';' : (sym >= FcitxKey_a && sym <= FcitxKey_z)
                          ? static_cast<char>('a' + (sym - FcitxKey_a))
                          : static_cast<char>('A' + (sym - FcitxKey_A));
             ensureEngine();

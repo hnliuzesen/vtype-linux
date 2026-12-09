@@ -10,14 +10,15 @@
 
 namespace fcitx {
 
-enum class PinyinScheme { FullPinyin, Flypy, NatureCode };
-FCITX_CONFIG_ENUM_NAME_WITH_I18N(PinyinScheme, N_("全拼"), N_("小鹤双拼"), N_("自然码双拼"));
+enum class PinyinScheme { FullPinyin, Flypy, NatureCode, Microsoft };
+FCITX_CONFIG_ENUM_NAME_WITH_I18N(PinyinScheme, N_("全拼"), N_("小鹤双拼"), N_("自然码双拼"), N_("微软双拼"));
 
-// 官方 3.5.4 SessionConfig.DoublePinSolution：0=全拼，3=小鹤，5=自然码。
+// 官方 3.5.4 SessionConfig.DoublePinSolution：0=全拼，2=微软，3=小鹤，5=自然码。
 inline int doublePinSolution(PinyinScheme scheme) {
     switch (scheme) {
     case PinyinScheme::Flypy: return 3;
     case PinyinScheme::NatureCode: return 5;
+    case PinyinScheme::Microsoft: return 2;
     default: return 0;
     }
 }
