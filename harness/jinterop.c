@@ -1005,7 +1005,7 @@ static void build_sesscfg_nested(void) {
 }
 
 /* ---------- daemon：候选缓存与会话管理 ---------- */
-#define MAX_CAND 72
+#define MAX_CAND 200
 static char g_ct[MAX_CAND][256];   /* 候选文本 */
 static unsigned char *g_cid_buf[MAX_CAND];   /* 候选 id 副本（引擎的 id JBytes 会被回收） */
 static JBytes g_cid_obj[MAX_CAND];  /* 包在副本外的 JBytes，select_candidate 用 */
