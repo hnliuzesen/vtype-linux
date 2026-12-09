@@ -1310,7 +1310,7 @@ static void run_daemon(void *h, long sid) {
     /* 会话 TTL 管理不是 iterator 析构；iterator 必须单独归还引擎。 */
     void *(*sym_gc)(void *, void *) = (void *(*)(void *, void *))dlsym(h, "_Z11gc_sessionsP7_JNIEnvP8_jobject");
     if (!sym_gc) sym_gc = (void *(*)(void *, void *))dlsym(h, "gc_sessions");
-    static int gc_every = -1;   /* 每 N 次请求调一次 gc_sessions，0=每次，-1 默认 1 */
+    static int gc_every = -1;   /* 每 N 次清空输入回收一次会话，0 关闭，默认 1 */
     if (gc_every < 0) {
         const char *e = getenv("WETYPE_GC_SESSIONS_EVERY");
         gc_every = e ? atoi(e) : 1;
@@ -1450,10 +1450,6 @@ static void run_daemon(void *h, long sid) {
                     strlen(keys), sent_n, g_cand_callback_count, exact, it, got);
             for (int i = 0; i < skipped; i++) proto_printf("SKIP\n");
             daemon_reply_cands(got, spans);
-            if (sym_gc && gc_every && ++since_gc >= gc_every) {
-                sym_gc(g_env, NULL);   /* 安全点：回收引擎内部会话垃圾 */
-                since_gc = 0;
-            }
             continue;
         }
         /* S <rank> 选词。spans 模式下若候选只覆盖前缀，引擎保留剩余拼音并重新搜索：
@@ -1508,11 +1504,15 @@ static void run_daemon(void *h, long sid) {
             g_ct_n = 0;
             if (g_cur_it && sym_dci) { ((void (*)(void *, void *, long))sym_dci)(g_env, NULL, g_cur_it); g_cur_it = 0; }
             ((void (*)(void *, void *, long))sym_ds)(g_env, NULL, sid);
+            /* 旧会话已销毁，此时回收不会影响仍在组词的会话。 */
+            if (sym_gc && gc_every && ++since_gc >= gc_every) {
+                sym_gc(g_env, NULL);
+                since_gc = 0;
+            }
             sid = daemon_new_session(sym_cs);g_active_sid=sid;
             g_ct_n = 0; g_last_iterator = 0;
             sent_n = 0; sent[0] = 0; sent_known = 1;
             fprintf(stderr, "[daemon] reset end new_session=%ld\n", sid);
-            since_gc = 0;
             proto_printf("OK\n");
             fflush(NULL);
             continue;
