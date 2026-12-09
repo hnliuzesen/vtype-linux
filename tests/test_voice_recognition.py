@@ -3,6 +3,8 @@ import ctypes
 import ctypes.util
 import json
 import os
+import shutil
+import subprocess
 import threading
 import time
 from pathlib import Path
@@ -11,10 +13,22 @@ import sys
 import tempfile
 import unittest
 import wave
+from unittest.mock import patch
+
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'cloud'))
 import 官方同步探针 as p
 import 语音识别 as v
+
+
+class RecorderCommandTest(unittest.TestCase):
+    @unittest.skipUnless(shutil.which('pw-record'), '需要 pw-record')
+    def test_pipewire_command_accepts_local_options(self):
+        # --help 不连接音频服务、不录音，但仍会检查前面的参数。
+        with patch.dict(os.environ, {}, clear=True):
+            command = v.recorder_command()
+        result = subprocess.run(command + ['--help'], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
 
 def tone(seconds=1.0):

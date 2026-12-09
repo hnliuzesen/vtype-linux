@@ -317,6 +317,13 @@ def recorder_command():
                   ['arecord', '-q', '-t', 'raw', '-r', str(SAMPLE_RATE), '-c', '1', '-f', 'S16_LE'])
     for command in candidates:
         if shutil.which(command[0]):
+            if command[0] == 'pw-record':
+                # PipeWire 1.0 的 '-' 已直接输出 PCM，但尚无 --raw 参数；
+                # 新版提供 --raw 时显式指定，避免输出带容器头的音频。
+                help_result = subprocess.run(['pw-record', '--help'], stdout=subprocess.PIPE,
+                                             stderr=subprocess.STDOUT, text=True, timeout=5)
+                if '--raw' not in help_result.stdout:
+                    command.remove('--raw')
             return command
     raise RuntimeError('找不到 pw-record、parecord 或 arecord')
 
