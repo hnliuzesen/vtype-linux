@@ -238,11 +238,19 @@ def main():
         allowed=config.get('test_queries')
         if allowed is not None:assert query in allowed
         return safe
+    cloud_client=None;identity_stamp=None
     def query_cloud(task,raw):
+        nonlocal cloud_client,identity_stamp
         with (p.STATE/'identity.lock').open('a+') as lock:
             fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-            client=p.Probe(json.loads((p.STATE/'identity.json').read_text()));client.timeout=1.2
-            response=client.request('/api_v2',raw,2,service_command=4329)
+            identity_path=p.STATE/'identity.json'
+            stat=identity_path.stat()
+            stamp=(stat.st_dev,stat.st_ino,stat.st_mtime_ns,stat.st_ctime_ns,stat.st_size)
+            if cloud_client is None or identity_stamp!=stamp:
+                if cloud_client is not None:cloud_client.close()
+                cloud_client=p.Probe(json.loads(identity_path.read_text()))
+                cloud_client.timeout=1.2;identity_stamp=stamp
+            response=cloud_client.request('/api_v2',raw,2,service_command=4329)
         rows=candidates(response)
         assert len(response)<=65536
         evidence=config.get('test_evidence')
@@ -310,6 +318,7 @@ def main():
         try:proc.wait(timeout=.5)
         except subprocess.TimeoutExpired:proc.kill();proc.wait()
         pool.shutdown(wait=True,cancel_futures=True)
+        if cloud_client is not None:cloud_client.close()
         if config.get('test_evidence'):(Path(config['test_evidence'])/'stats.json').write_text(json.dumps(stats))
     return proc.returncode
 

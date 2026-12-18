@@ -1,9 +1,10 @@
 """不联网、不读取设备身份：检查 Snappy 库查找与压缩响应。"""
 import os
+import http.client
 from pathlib import Path
 import sys
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'cloud'))
 import 官方同步探针 as p
@@ -75,6 +76,79 @@ class SnappyTransportTest(unittest.TestCase):
         self.assertEqual(self.request(b'test', compression='1'), b'test')
         with self.assertRaises(ValueError):
             self.request(b'test', compression='3')
+
+
+class CloudTransportTest(unittest.TestCase):
+    def setUp(self):
+        with patch.object(p, 'shared_key', return_value=b'0123456789ABCDEF0123456789ABCDEF'):
+            self.probe = p.Probe({'uin': 1})
+        self.probe.timeout = 1.2
+        self.connection = MagicMock()
+        self.response = self.connection.getresponse.return_value.__enter__.return_value
+        self.response.status = 200
+        self.response.headers = {'Kb-CompressionType': '1'}
+        self.response.read.return_value = p.aes(b'hello', self.probe.key, True)
+        factory = patch.object(p.http.client, 'HTTPSConnection', return_value=self.connection)
+        self.factory = factory.start()
+        self.addCleanup(factory.stop)
+        self.addCleanup(self.probe.close)
+
+    def query(self):
+        return self.probe.request('/api_v2', b'query', 2, service_command=4329)
+
+    def test_reuse(self):
+        self.assertEqual(self.query(), b'hello')
+        self.assertEqual(self.query(), b'hello')
+        self.factory.assert_called_once_with('wetype.weixin.qq.com', timeout=1.2)
+        self.assertEqual(self.connection.request.call_count, 2)
+        self.assertEqual(self.probe.task, 3)
+
+    def test_disconnected_reused_connection_retries_once(self):
+        self.query()
+        self.connection.request.side_effect = [BrokenPipeError(), None]
+        self.assertEqual(self.query(), b'hello')
+        self.connection.close.assert_called_once()
+        self.assertEqual(self.factory.call_count, 2)
+        self.assertEqual(self.connection.request.call_count, 3)
+
+    def test_fresh_connection_failure_does_not_retry(self):
+        self.connection.getresponse.side_effect = http.client.RemoteDisconnected()
+        with self.assertRaises(http.client.RemoteDisconnected):
+            self.query()
+        self.factory.assert_called_once()
+        self.assertIsNone(self.probe.conn)
+
+    def test_timeout_does_not_retry(self):
+        self.query()
+        self.connection.getresponse.side_effect = TimeoutError()
+        with self.assertRaises(TimeoutError):
+            self.query()
+        self.factory.assert_called_once()
+        self.assertIsNone(self.probe.conn)
+
+    def test_http_error_does_not_retry_or_decode(self):
+        self.query()
+        self.response.status = 503
+        with self.assertRaises(p.urllib.error.HTTPError) as error:
+            self.query()
+        self.assertEqual(error.exception.code, 503)
+        self.response.read.assert_called_once()
+        self.factory.assert_called_once()
+        self.assertIsNone(self.probe.conn)
+
+    def test_oversized_response_closes_connection(self):
+        self.response.read.return_value = b'x' * (2*1024*1024+1)
+        with self.assertRaisesRegex(ValueError, 'response too large'):
+            self.query()
+        self.assertIsNone(self.probe.conn)
+
+    def test_sync_request_uses_original_transport(self):
+        self.probe.http = MagicMock()
+        self.probe.http.open.side_effect = TimeoutError()
+        with self.assertRaises(TimeoutError):
+            self.probe.request('/api_v2', b'write', 41)
+        self.probe.http.open.assert_called_once()
+        self.factory.assert_not_called()
 
 
 if __name__ == '__main__':

@@ -7,6 +7,7 @@ import fcntl
 import ctypes
 import ctypes.util
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path
@@ -14,6 +15,7 @@ import secrets
 import subprocess
 import tempfile
 import time
+import urllib.error
 import urllib.request
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from cryptography.hazmat.primitives.padding import PKCS7
@@ -133,6 +135,7 @@ class Probe:
         self.offset = 0
         self.task = 1
         self.http = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        self.conn = None
 
     def timestamp(self):
         return int(time.time()*1000)+self.offset
@@ -140,10 +143,43 @@ class Probe:
     def request(self, path, plain, command=None, service_command=4814):
         encrypted = path != "/timestamp"
         body, headers = self.prepare(path, plain, command, service_command)
-        with self.http.open(urllib.request.Request("https://wetype.weixin.qq.com"+path, data=body, headers=headers), timeout=getattr(self,"timeout",20)) as response:
-            data = response.read(2*1024*1024+1)
-            compression = response.headers.get("Kb-CompressionType", "1")
+        if (path, service_command, command) == ("/api_v2", 4329, 2):
+            data, compression = self.send_cloud(body, headers)
+        else:
+            with self.http.open(urllib.request.Request("https://wetype.weixin.qq.com"+path, data=body, headers=headers), timeout=getattr(self,"timeout",20)) as response:
+                data = response.read(2*1024*1024+1)
+                compression = response.headers.get("Kb-CompressionType", "1")
         return self.finish(data, compression, encrypted)
+
+    def close(self):
+        if self.conn is not None:
+            self.conn.close()
+            self.conn = None
+
+    def send_cloud(self, body, headers):
+        """仅复用普通云候选的 HTTPS 连接，断开的旧连接最多重建一次。"""
+        host = "wetype.weixin.qq.com"
+        for attempt in range(2):
+            reused = self.conn is not None and self.conn.sock is not None
+            try:
+                if self.conn is None:
+                    self.conn = http.client.HTTPSConnection(host, timeout=getattr(self, "timeout", 20))
+                self.conn.request("POST", "/api_v2", body, headers)
+                with self.conn.getresponse() as response:
+                    if not 200 <= response.status < 300:
+                        raise urllib.error.HTTPError("https://"+host+"/api_v2", response.status,
+                                                     response.reason, response.headers, None)
+                    data = response.read(2*1024*1024+1)
+                    if len(data) > 2*1024*1024:
+                        raise ValueError("response too large")
+                    return data, response.headers.get("Kb-CompressionType", "1")
+            except (BrokenPipeError, ConnectionResetError, http.client.RemoteDisconnected):
+                self.close()
+                if not reused or attempt:
+                    raise
+            except (OSError, http.client.HTTPException, ValueError):
+                self.close()
+                raise
 
     def prepare(self, path, plain, command=None, service_command=4814):
         """加密请求体并生成签名请求头；返回 (body, headers)。"""
