@@ -196,7 +196,7 @@ class Transport:
         response = self.connection.getresponse()
         data = response.read(2 * 1024 * 1024 + 1)
         if response.status != 200:
-            raise ConnectionError('HTTP %d' % response.status)
+            raise RuntimeError('识别服务返回错误 HTTP %d' % response.status)
         if (response.getheader('Connection') or '').lower() == 'close':
             self.close()
         return client.finish(data, response.getheader('Kb-CompressionType', '1'))
